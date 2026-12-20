@@ -210,6 +210,24 @@ describe("PhoneShell native topbar routes",()=>{
    expect(container.querySelector(".phone")).not.toHaveClass("pwa-home-layout-v3");
   });
 
+  it("uses the responsive home in landscape and restores portrait recovery after rotating back",async()=>{
+   setTouchViewport(true);
+   setViewportMetrics({width:390,innerHeight:844,clientHeight:844,visualHeight:844});
+   Object.defineProperty(window.navigator,"standalone",{configurable:true,value:true});
+   const {container}=renderShell("/");
+   const phone=container.querySelector(".phone");
+   window.dispatchEvent(new CustomEvent("chacha:home-geometry-recovery",{detail:{recover:true}}));
+   await waitFor(()=>expect(phone).toHaveClass("pwa-home-layout-v5-recovery"));
+
+   setViewportMetrics({width:844,innerHeight:390,clientHeight:390,visualHeight:390});
+   window.dispatchEvent(new Event("resize"));
+   await waitFor(()=>expect(phone).not.toHaveClass("pwa-home-layout-v5-recovery"));
+
+   setViewportMetrics({width:390,innerHeight:844,clientHeight:844,visualHeight:844});
+   window.dispatchEvent(new Event("resize"));
+   await waitFor(()=>expect(phone).toHaveClass("pwa-home-layout-v5-recovery"));
+  });
+
   it("does not activate for landscape, a desktop phone frame, a short PWA, or a non-home route",async()=>{
    Object.defineProperty(window.navigator,"standalone",{configurable:true,value:true});
    setTouchViewport(true);
