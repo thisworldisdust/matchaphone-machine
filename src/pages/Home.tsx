@@ -52,9 +52,17 @@ export default function Home(){
   const [textEdit,setTextEdit]=useState<TextEditState|null>(null),[imageTools,setImageTools]=useState<ImageToolState|null>(null);
   const hold=useRef<number|null>(null),pageSwipe=useRef<PageSwipe|null>(null),suppressOpen=useRef(false),pageRef=useRef(0),dragRuntimeRef=useRef<DragRuntime|null>(null),pressedAppRef=useRef<HTMLElement|null>(null),draftRef=useRef<DesktopArrangement|null>(null),flipRectsRef=useRef<Map<string,DOMRect>|null>(null);
   const homeRef=useRef<HTMLDivElement>(null),desktopRef=useRef<HTMLDivElement>(null),footerRef=useRef<HTMLDivElement>(null),dotsRef=useRef<HTMLDivElement>(null),dockRef=useRef<HTMLDivElement>(null),dragOverlayRef=useRef<HTMLDivElement>(null),imageToolsRef=useRef<HTMLDivElement>(null),fileRef=useRef<HTMLInputElement>(null),cameraRef=useRef<HTMLInputElement>(null);
+  const workspaceRef=useRef<HTMLDivElement>(null);
   const apps=useMemo(()=>new Map(DESKTOP_APPS.map(app=>[app.id,app])),[]);
 
   useEffect(()=>{pageRef.current=page},[page]);
+  useLayoutEffect(()=>{if(workspaceRef.current)workspaceRef.current.scrollTop=0},[page]);
+  useEffect(()=>{
+    const workspace=workspaceRef.current;if(!workspace)return;
+    const preventDragScroll=(event:TouchEvent)=>{if(dragRuntimeRef.current?.active&&event.cancelable)event.preventDefault()};
+    workspace.addEventListener("touchmove",preventDragScroll,{passive:false});
+    return()=>workspace.removeEventListener("touchmove",preventDragScroll);
+  },[]);
   useEffect(()=>{draftRef.current=draftArrangement},[draftArrangement]);
   useLayoutEffect(()=>{
     if(!imageTools||!homeRef.current||!imageToolsRef.current)return;
@@ -155,6 +163,8 @@ export default function Home(){
   const hitTest=(runtime:DragRuntime,x:number,y:number):DragTarget=>{
     const dock=runtime.dockRect;if(dock&&x>=dock.left&&x<=dock.right&&y>=dock.top&&y<=dock.bottom)return{kind:"dock",index:dockTargetIndex(runtime,x)};
     const grid=runtime.grid;if(!grid||x<grid.rect.left||x>grid.rect.right||y<grid.rect.top||y>grid.rect.bottom)return null;
+    const workspace=workspaceRef.current;
+    if(workspace&&workspace.scrollHeight>workspace.clientHeight){const bounds=workspace.getBoundingClientRect();if(y<bounds.top||y>bounds.bottom)return null}
     const cellX=clamp(Math.floor((x-grid.rect.left-grid.paddingLeft)/(grid.cellWidth+grid.columnGap)),0,DESKTOP_COLUMNS-1),cellY=clamp(nearestMobileHomeLogicalRow(y-grid.rect.top,grid.rowBounds),0,DESKTOP_ROWS-1),currentPage=pageRef.current;
     const blocked=runtime.origin.items.some(item=>item.kind==="widget"&&item.page===currentPage&&cellX<item.x+item.w&&cellX+1>item.x&&cellY<item.y+item.h&&cellY+1>item.y);
     return blocked?{kind:"blocked",page:currentPage,x:cellX,y:cellY}:{kind:"desktop",page:currentPage,x:cellX,y:cellY};
@@ -288,11 +298,13 @@ export default function Home(){
   return <div ref={homeRef} className={"home-page cha-home "+(wallpaper?"pwa-home-image-wallpaper ":"")+(editing?"editing ":"")+(quickEditing?"widget-quick-editing":"")} style={wallStyle} onPointerDown={homePointerDown} onPointerUp={endHold} onPointerCancel={endHold} onContextMenu={event=>{if(editing||dragRuntimeRef.current)event.preventDefault()}}>
     {editing&&<><button className="desktop-edit-done" onClick={event=>{event.stopPropagation();finishEditing()}}>完成</button><div className="desktop-drag-hint">按住并拖动 App 调整位置</div></>}
     {dragError&&<div className="desktop-drag-error" role="status">{dragError}</div>}
+    <div ref={workspaceRef} className="desktop-workspace">
     <div ref={desktopRef} className="desktop-pages" onPointerDownCapture={pageSwipePointerDown} onPointerMoveCapture={pageSwipePointerMove} onPointerUpCapture={event=>finishPageSwipe(event)} onPointerCancelCapture={event=>finishPageSwipe(event,true)}>{arrangement.items.filter(item=>item.page===page).map(item=>{
       if(item.kind==="app"&&item.appId){const app=apps.get(item.appId);if(!app)return null;return <AppItem key={item.id} item={item} app={app} assets={imageAssets} source={appearance.iconSources[item.appId]} badge={item.appId==="messages"?unread:item.appId==="memories"?pending:0} editing={editing} hidden={dragOverlay?.appId===item.appId} onOpen={()=>openApp(app.path)} onPointerDown={event=>startAppPress({kind:"desktop",itemId:item.id,appId:item.appId!,page:item.page,x:item.x,y:item.y},event.currentTarget,event)}/>}
       const textEditor:TextEditorBindings={active:textEdit,start:(field,value)=>startTextEdit(item,field,value),change:value=>setTextEdit(current=>current?{...current,value,error:undefined}:current),commit:commitTextEdit,cancel:()=>setTextEdit(null)};
       return <WidgetItem key={item.id} item={item} assets={imageAssets} textEditor={textEditor} onHold={beginHold} onEnd={endHold} onImageEdit={(field,element)=>openImageTools(item,field,element)}/>;
     })}</div>
+    </div>
     <div ref={footerRef} className="desktop-footer-stack">
       <div ref={dotsRef} className="page-dots">{Array.from({length:pages},(_,index)=><button key={index} disabled={quickEditing||editing} aria-label={"第 "+(index+1)+" 页"} className={index===page?"active":""} onClick={()=>switchPage(index)}/>)}</div>
       <div ref={dockRef} className={"dock cha-dock "+(dragTarget?.kind==="dock"?"dock-drop-active":"")}>{arrangement.dock.map((id,index)=>{const app=apps.get(id)!;return <DockApp key={id} id={id} name={app.name} icon={app.icon} source={appearance.iconSources[id]} assets={imageAssets} hidden={dragOverlay?.appId===id} target={dragTarget?.kind==="dock"&&dragTarget.index===index} onOpen={()=>openApp(app.path)} onPointerDown={event=>startAppPress({kind:"dock",appId:id,dockIndex:index},event.currentTarget,event)}/>})}</div>
